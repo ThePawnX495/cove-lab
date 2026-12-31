@@ -1,0 +1,29 @@
+name: Cove distribution probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cove-probe.yml'
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve distribution metadata
+        run: |
+          set -euo pipefail
+          curl -fLsS --max-time 40 \
+            https://covecode.site/download \
+            -o /tmp/cove-download.html
+          python3 - <<'PY'
+          import re, html
+          s = html.unescape(open('/tmp/cove-download.html').read())
+          print("Downloaded bytes:", len(s))
+          for item in sorted(set(re.findall(
+              r'https?://[^\s"<>]+|[a-fA-F0-9]{64}', s
+          ))):
+              print(item)
+          PY
