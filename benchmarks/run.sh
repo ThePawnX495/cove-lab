@@ -2,16 +2,16 @@
 set -euo pipefail
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-curl -fLsS --max-time 60 https://covecode.site/install.sh -o "$d/install.sh"
-curl -fLsS --max-time 60 https://covecode.site/download -o "$d/download.html"
-echo '=== INSTALLER (inspection only) ==='
-head -c 30000 "$d/install.sh"
-echo
-echo '=== PACKAGE METADATA CONTEXT ==='
-python3 - "$d/download.html" <<'PY'
-import re,sys,html
-s=html.unescape(open(sys.argv[1]).read()).replace(r'\"','"')
-for m in list(re.finditer(r'(?i)(linux.{0,60}(?:cli|x64)|(?:cli|x64).{0,60}linux|[a-f0-9]{64})',s))[:80]:
- print(s[max(0,m.start()-180):m.end()+180])
+curl --proto '=https' --proto-redir '=https' -fLsS --max-time 180 --max-filesize 100000000 https://covecode.site/api/download/cli/linux/x64 -o "$d/cove.tar.gz"
+echo "aa419206e5c7cb7ccc3e1dbb69023773b6e6ef644416855b03e89313a23b02d9  $d/cove.tar.gz" | sha256sum -c -
+file "$d/cove.tar.gz"
+python3 - "$d/cove.tar.gz" <<'PY'
+import tarfile,sys
+with tarfile.open(sys.argv[1]) as t:
+ members=t.getmembers()
+ print("Archive entries:",len(members))
+ print("Uncompressed bytes:",sum(m.size for m in members))
+ for m in members[:100]:
+  print(repr(m.name),m.size,oct(m.mode),repr(m.type))
 PY
-echo 'Inspection complete. No installer or binary executed.'
+echo 'Integrity and archive inspection complete; no executable launched.'
