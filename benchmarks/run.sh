@@ -18,18 +18,17 @@ readelf -h "$d/cove" | head -25
 mkdir -p "$d/home" "$d/work"
 # No fallback to unrestricted execution if container isolation fails.
 docker image inspect ubuntu:24.04 >/dev/null 2>&1 || docker pull ubuntu:24.04
-for cmd in models doctor whoami; do
- echo "=== $cmd ==="
- set +e
- timeout 30 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 --user 65534:65534 --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/tmp --mount "type=bind,source=$d/cove,target=/usr/local/bin/cove,readonly" ubuntu:24.04 /usr/local/bin/cove "$cmd"
- rc=$?
- set -e
- echo "EXIT $cmd: $rc"
+chmod 777 "$d/home"
+for cmd in models doctor; do
+ timeout 30 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 --user 65534:65534 --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/home/lab --mount "type=bind,source=$d/home,target=/home/lab" --mount "type=bind,source=$d/cove,target=/usr/local/bin/cove,readonly" ubuntu:24.04 /usr/local/bin/cove "$cmd"
 done
-echo '=== headless no-provider negative control ==='
-set +e
-timeout 30 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 --user 65534:65534 --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/tmp --mount "type=bind,source=$d/cove,target=/usr/local/bin/cove,readonly" ubuntu:24.04 /usr/local/bin/cove -p 'Reply exactly COVE_TEST' --output-format json --mode ask --permission-mode ask --max-turns 1 --timeout 10 --no-workspace
-rc=$?
-set -e
-echo "HEADLESS_EXIT=$rc"
-echo 'Discovery complete; no real provider connected.'
+python3 - "$d/home" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1])
+for f in sorted(p.rglob('*')):
+ if f.is_file() and not f.is_symlink():
+  print(str(f.relative_to(p)), f.stat().st_size)
+  if f.suffix in ('.json','.toml','.yaml','.yml') and f.stat().st_size<20000:
+   print(f.read_text(errors='replace')[:20000])
+PY
+echo 'Configuration discovery complete; synthetic home only.'
