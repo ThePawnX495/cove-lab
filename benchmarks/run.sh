@@ -4,14 +4,22 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 curl --proto '=https' --proto-redir '=https' -fLsS --max-time 180 --max-filesize 100000000 https://covecode.site/api/download/cli/linux/x64 -o "$d/cove.tar.gz"
 echo "aa419206e5c7cb7ccc3e1dbb69023773b6e6ef644416855b03e89313a23b02d9  $d/cove.tar.gz" | sha256sum -c -
-file "$d/cove.tar.gz"
-python3 - "$d/cove.tar.gz" <<'PY'
-import tarfile,sys
-with tarfile.open(sys.argv[1]) as t:
- members=t.getmembers()
- print("Archive entries:",len(members))
- print("Uncompressed bytes:",sum(m.size for m in members))
- for m in members[:100]:
-  print(repr(m.name),m.size,oct(m.mode),repr(m.type))
+python3 - "$d" <<'PY'
+import tarfile,sys,pathlib
+p=pathlib.Path(sys.argv[1])
+with tarfile.open(p/'cove.tar.gz') as t:
+ m=t.getmembers()
+ assert len(m)==1 and m[0].name=='cove' and m[0].isfile() and m[0].size==158600384
+ (p/'cove').write_bytes(t.extractfile(m[0]).read())
 PY
-echo 'Integrity and archive inspection complete; no executable launched.'
+chmod 755 "$d/cove"
+file "$d/cove"
+readelf -h "$d/cove" | head -25
+mkdir -p "$d/home" "$d/work"
+# No fallback to unrestricted execution if container isolation fails.
+docker image inspect ubuntu:24.04 >/dev/null 2>&1 || docker pull ubuntu:24.04
+for flag in --version --help; do
+ echo "=== $flag ==="
+ timeout 45 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 --user 65534:65534 --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/tmp --mount "type=bind,source=$d/cove,target=/usr/local/bin/cove,readonly" ubuntu:24.04 /usr/local/bin/cove "$flag"
+done
+echo 'Offline startup checks passed.'
