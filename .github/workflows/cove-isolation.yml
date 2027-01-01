@@ -1,0 +1,24 @@
+name: COVE-004D isolation
+on:
+  push:
+    paths:
+      - '.github/workflows/cove-isolation.yml'
+permissions:
+  contents: read
+jobs:
+  isolate:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a596c6c6317adea0587bbbf97c1d12cb62f80226
+          persist-credentials: false
+      - name: Execute bounded synthetic tests
+        env:
+          ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }}
+        run: |
+          set -eu
+          test -n "$ADAPTION_API_KEY"
+          python3 protocol-lab/isolate.py
