@@ -1,0 +1,24 @@
+name: COVE-004F isolation
+on:
+  push:
+    paths:
+      - '.github/workflows/cove-isolation-f.yml'
+permissions:
+  contents: read
+jobs:
+  isolate:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fa1db1e1e27010a6b279d4fb3ffae1eab6538bbb
+          persist-credentials: false
+      - name: Execute five synthetic tests
+        env:
+          ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }}
+        run: |
+          set -eu
+          test -n "$ADAPTION_API_KEY"
+          python3 protocol-lab/isolate-f.py
